@@ -91,8 +91,11 @@ class ListingIntegrationTests {
         mvc.perform(get(result)).andExpect(status().isOk()).andExpect(jsonPath("$.title").value("Desk"));
         mvc.perform(put(result).contentType(MediaType.APPLICATION_JSON).content(details("New name", "0")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.price").value(0));
-        jdbc.update("INSERT INTO messages(listing_id, sender_id, receiver_id, message) VALUES (?, ?, ?, 'Interested')",
-                id, other.userId(), seller.userId());
+        UUID conversationId = jdbc.queryForObject(
+                "INSERT INTO conversations(listing_id, buyer_id, seller_id) VALUES (?, ?, ?) RETURNING conversation_id",
+                UUID.class, id, other.userId(), seller.userId());
+        jdbc.update("INSERT INTO messages(conversation_id, listing_id, sender_id, receiver_id, message) VALUES (?, ?, ?, ?, 'Interested')",
+                conversationId, id, other.userId(), seller.userId());
         jdbc.update("INSERT INTO favorites(user_id, listing_id) VALUES (?, ?)", other.userId(), id);
         jdbc.update("""
                 INSERT INTO transactions(listing_id, buyer_id, seller_id, amount, status)

@@ -16,8 +16,8 @@ import java.util.UUID;
  * person it was built for, which is why {@link #of} demands a viewer id and
  * there is no no-argument version.
  *
- * The frontend's ChatMessage type in messagesService.ts already has exactly
- * this shape, so a page can render these without a translation step.
+ * The frontend adapter maps messageId to ChatMessage.id; isMine and text can
+ * be rendered directly. isRead always describes the receiver's acknowledgment.
  *
  * isRead reports the receiver's state, not the viewer's. For a message you
  * sent it answers "have they seen it"; for one you received it answers
