@@ -268,7 +268,7 @@ fixtures and delete them afterward. Never run them against production.
 Backend CI uses PostgreSQL 17, applies every migration, runs the full Maven suite,
 then runs `backend/src/test/resources/rls-check.sql` with ON_ERROR_STOP. The RLS probe
 temporarily creates a client role with table grants and private rows, checks all
-nine RLS flags and blocked reads/writes, then rolls the entire probe back. It needs
+ten RLS flags and blocked reads/writes, including conversations/messages, then rolls the entire probe back. It needs
 CREATEROLE/superuser privileges and is intended only for disposable databases.
 
 Integration tests cover CRUD/history retention, campus and ownership boundaries,

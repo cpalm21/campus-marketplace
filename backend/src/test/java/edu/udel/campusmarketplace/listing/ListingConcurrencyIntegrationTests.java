@@ -98,7 +98,7 @@ class ListingConcurrencyIntegrationTests {
                 boolean blocked = false;
                 while (!blocked && System.nanoTime() < deadline) {
                     blocked = Boolean.TRUE.equals(jdbc.queryForObject("""
-                            SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid)))
+                            SELECT EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted AND ? = ANY(pg_blocking_pids(pid)))
                             """, Boolean.class, blockerPid));
                     if (!blocked) {
                         try { Thread.sleep(20); }

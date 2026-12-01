@@ -85,15 +85,23 @@ class MessageControllerTests {
 	@MockitoBean
 	private UserRepository userRepository;
 
+	@MockitoBean
+    private ConversationRepository conversationRepository;
+
 	@BeforeEach
 	void theCallerIsRegisteredAndTheListingIsAvailable() {
 		when(tokenVerifier.verify(any())).thenReturn(new VerifiedUser(FIREBASE_UID, EMAIL, true));
 		when(userRepository.findByFirebaseUid(FIREBASE_UID)).thenReturn(Optional.of(
 				new User(SENDER_ID, FIREBASE_UID, EMAIL, UNIVERSITY_ID, Instant.now())));
 		when(userRepository.findUniversityIdByEmailDomain("udel.edu")).thenReturn(Optional.of(UNIVERSITY_ID));
-		when(listingRepository.find(LISTING_ID, UNIVERSITY_ID, false))
+		when(listingRepository.find(eq(LISTING_ID), eq(UNIVERSITY_ID), org.mockito.ArgumentMatchers.anyBoolean()))
 				.thenReturn(Optional.of(listing("Available")));
 		when(messageRepository.insert(any())).thenAnswer(call -> stored(call.getArgument(0)));
+        UUID conversationId = UUID.fromString("55555555-5555-4555-8555-555555555555");
+        when(conversationRepository.open(LISTING_ID, SENDER_ID, SELLER_ID)).thenReturn(conversationId);
+        when(conversationRepository.find(conversationId, SENDER_ID, UNIVERSITY_ID, true)).thenReturn(Optional.of(
+                new Conversation(conversationId, LISTING_ID, SENDER_ID, SELLER_ID, "Desk", BigDecimal.TEN,
+                        null, "Available", false, "Buyer", "Seller", Instant.now())));
 	}
 
 	/** A listing owned by someone other than the caller. */
@@ -154,6 +162,12 @@ class MessageControllerTests {
 		verify(messageRepository).insert(captor.capture());
 		assertThat(captor.getValue().text()).isEqualTo("Is it still available?");
 	}
+
+    @Test
+    void rejectsNullCharactersBeforeTheyReachPostgres() throws Exception {
+        send(text("hello\u0000world")).andExpect(status().isBadRequest());
+        verify(messageRepository, never()).insert(any());
+    }
 
 	/**
 	 * The limit counts what the student typed, not what Java stores. A
@@ -227,7 +241,7 @@ class MessageControllerTests {
 
 	@Test
 	void rejectsAMessageAboutAListingTheCallerCannotSee() throws Exception {
-		when(listingRepository.find(LISTING_ID, UNIVERSITY_ID, false)).thenReturn(Optional.empty());
+		when(listingRepository.find(eq(LISTING_ID), eq(UNIVERSITY_ID), org.mockito.ArgumentMatchers.anyBoolean())).thenReturn(Optional.empty());
 
 		send(text("Hello")).andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.message").value("Listing not found."));
@@ -249,7 +263,7 @@ class MessageControllerTests {
 
 	@Test
 	void rejectsAMessageAboutASoldListing() throws Exception {
-		when(listingRepository.find(LISTING_ID, UNIVERSITY_ID, false))
+		when(listingRepository.find(eq(LISTING_ID), eq(UNIVERSITY_ID), org.mockito.ArgumentMatchers.anyBoolean()))
 				.thenReturn(Optional.of(listing("Sold")));
 
 		send(text("Hello")).andExpect(status().isConflict())
@@ -260,7 +274,7 @@ class MessageControllerTests {
 	/** Reserved is not terminal: arranging a pickup is exactly the point. */
 	@Test
 	void sendsAMessageAboutAReservedListing() throws Exception {
-		when(listingRepository.find(LISTING_ID, UNIVERSITY_ID, false))
+		when(listingRepository.find(eq(LISTING_ID), eq(UNIVERSITY_ID), org.mockito.ArgumentMatchers.anyBoolean()))
 				.thenReturn(Optional.of(listing("Reserved")));
 
 		send(text("When can I pick it up?")).andExpect(status().isCreated());
@@ -362,7 +376,7 @@ class MessageControllerTests {
 
 	@Test
 	void refusesToReadAThreadAboutAListingTheCallerCannotSee() throws Exception {
-		when(listingRepository.find(LISTING_ID, UNIVERSITY_ID, false)).thenReturn(Optional.empty());
+		when(listingRepository.find(eq(LISTING_ID), eq(UNIVERSITY_ID), org.mockito.ArgumentMatchers.anyBoolean())).thenReturn(Optional.empty());
 
 		read().andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.message").value("Listing not found."));

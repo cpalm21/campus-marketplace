@@ -292,67 +292,26 @@ VALUES
 -- MESSAGES
 -- ============================================
 
-INSERT INTO messages (
-    listing_id,
-    sender_id,
-    receiver_id,
-    message
-)
-VALUES
-(
-    (
-        SELECT listing_id
-        FROM listings
-        WHERE listing_name = 'Wooden Desk'
-    ),
-    (
-        SELECT user_id
-        FROM users
-        WHERE email = 'emma.judd@example.com'
-    ),
-    (
-        SELECT user_id
-        FROM users
-        WHERE email = 'sean.smith@example.com'
-    ),
-    'Hey, is the desk still available?'
-),
-(
-    (
-        SELECT listing_id
-        FROM listings
-        WHERE listing_name = 'Mini Fridge'
-    ),
-    (
-        SELECT user_id
-        FROM users
-        WHERE email = 'sean.smith@example.com'
-    ),
-    (
-        SELECT user_id
-        FROM users
-        WHERE email = 'emma.judd@example.com'
-    ),
-    'Would you take $55 for the mini fridge?'
-),
-(
-    (
-        SELECT listing_id
-        FROM listings
-        WHERE listing_name = 'Calculus Textbook'
-    ),
-    (
-        SELECT user_id
-        FROM users
-        WHERE email = 'yazan.alsuraibi@example.com'
-    ),
-    (
-        SELECT user_id
-        FROM users
-        WHERE email = 'christian.palmer@example.com'
-    ),
-    'Does the textbook include the access code?'
-);
+INSERT INTO public.conversations(listing_id, buyer_id, seller_id)
+SELECT l.listing_id, buyer.user_id, l.user_id
+FROM (VALUES
+    ('Wooden Desk', 'emma.judd@example.com'),
+    ('Mini Fridge', 'sean.smith@example.com'),
+    ('Calculus Textbook', 'yazan.alsuraibi@example.com')
+) AS demo(listing_name, buyer_email)
+JOIN public.listings l ON l.listing_name = demo.listing_name
+JOIN public.users buyer ON buyer.email = demo.buyer_email;
+
+INSERT INTO public.messages(conversation_id, listing_id, sender_id, receiver_id, message)
+SELECT c.conversation_id, c.listing_id, c.buyer_id, c.seller_id, demo.text
+FROM (VALUES
+    ('Wooden Desk', 'emma.judd@example.com', 'Hey, is the desk still available?'),
+    ('Mini Fridge', 'sean.smith@example.com', 'Would you take $55 for the mini fridge?'),
+    ('Calculus Textbook', 'yazan.alsuraibi@example.com', 'Does the textbook include the access code?')
+) AS demo(listing_name, buyer_email, text)
+JOIN public.listings l ON l.listing_name = demo.listing_name
+JOIN public.users buyer ON buyer.email = demo.buyer_email
+JOIN public.conversations c ON c.listing_id = l.listing_id AND c.buyer_id = buyer.user_id;
 
 
 -- ============================================
