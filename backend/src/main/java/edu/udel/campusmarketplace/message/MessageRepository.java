@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.util.Optional;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -55,8 +56,11 @@ public class MessageRepository {
 	 */
 	public Message insert(NewMessage newMessage) {
 		String sql = """
-				INSERT INTO public.messages (listing_id, sender_id, receiver_id, message)
-				VALUES (?, ?, ?, ?)
+				INSERT INTO public.messages (listing_id, sender_id, receiver_id, message, conversation_id, client_message_id)
+				SELECT ?, ?, ?, ?, c.conversation_id, ? FROM public.conversations c
+				WHERE c.listing_id = ? AND ((c.buyer_id = ? AND c.seller_id = ?) OR (c.buyer_id = ? AND c.seller_id = ?))
+				ON CONFLICT (sender_id, client_message_id) WHERE client_message_id IS NOT NULL
+				DO UPDATE SET client_message_id = EXCLUDED.client_message_id
 				RETURNING message_id, listing_id, sender_id, receiver_id, message, sent_at, is_read
 				""";
 
@@ -66,47 +70,60 @@ public class MessageRepository {
 				newMessage.listingId(),
 				newMessage.senderId(),
 				newMessage.receiverId(),
-				newMessage.text());
+				newMessage.text(), newMessage.clientMessageId(), newMessage.listingId(),
+                newMessage.senderId(), newMessage.receiverId(), newMessage.receiverId(), newMessage.senderId());
 	}
 
-	/**
-	 * Reads one conversation, oldest message first.
-	 *
-	 * A conversation is identified by a listing and the two students talking
-	 * about it, because there is no conversations table: a thread is a group
-	 * of messages rather than a row of its own. The pair is matched in both
-	 * directions, since either side may have sent any given message.
-	 *
-	 * Both ids are supplied by the service, which established that the caller
-	 * is one of them. This method does no authorization of its own.
-	 *
-	 * Ordering is by sent_at then message_id. The tie-break matters: two
-	 * messages can share a timestamp, and without it their order could change
-	 * between reads, which in a chat looks like the conversation rearranging
-	 * itself.
-	 *
-	 * The query takes the most recent {@code limit} messages and reverses
-	 * them, rather than the first {@code limit}, so a long conversation shows
-	 * its newest end instead of its beginning. That is a stop-gap until
-	 * cursors arrive; a thread longer than the limit silently loses its oldest
-	 * messages, which is the one thing pagination has to fix.
-	 */
+    /** Compatibility read, using the persisted membership and ordered-message index. */
 	public List<Message> findThread(UUID listingId, UUID buyerId, UUID sellerId, int limit) {
 		String sql = """
-				SELECT message_id, listing_id, sender_id, receiver_id, message, sent_at, is_read
-				FROM public.messages
-				WHERE listing_id = ?
-					AND ((sender_id = ? AND receiver_id = ?) OR (sender_id = ? AND receiver_id = ?))
-				ORDER BY sent_at DESC, message_id DESC
+				SELECT m.message_id, m.listing_id, m.sender_id, m.receiver_id, m.message, m.sent_at, m.is_read
+                FROM public.messages m JOIN public.conversations c ON c.conversation_id = m.conversation_id
+                WHERE c.listing_id = ? AND c.buyer_id = ? AND c.seller_id = ?
+                ORDER BY m.message_order DESC
 				LIMIT ?
 				""";
 
 		List<Message> newestFirst = jdbcTemplate.query(
-				sql, ROW_MAPPER, listingId, buyerId, sellerId, sellerId, buyerId, limit);
+				sql, ROW_MAPPER, listingId, buyerId, sellerId, limit);
 
 		List<Message> oldestFirst = new ArrayList<>(newestFirst);
 		Collections.reverse(oldestFirst);
 		return List.copyOf(oldestFirst);
 	}
+
+    record PositionedMessage(Message message, long order) { }
+
+    public List<PositionedMessage> page(UUID conversationId, Long before, int limit) {
+        String sql = "SELECT message_id, listing_id, sender_id, receiver_id, message, sent_at, is_read, message_order"
+                + " FROM public.messages WHERE conversation_id = ?"
+                + (before == null ? "" : " AND message_order < ?") + " ORDER BY message_order DESC LIMIT ?";
+        Object[] args = before == null ? new Object[]{conversationId, limit} : new Object[]{conversationId, before, limit};
+        return jdbcTemplate.query(sql, (row, index) -> new PositionedMessage(ROW_MAPPER.mapRow(row, index), row.getLong("message_order")), args);
+    }
+
+    public Optional<Message> findRequest(UUID senderId, UUID clientMessageId) {
+        return jdbcTemplate.query("""
+                SELECT message_id, listing_id, sender_id, receiver_id, message, sent_at, is_read
+                FROM public.messages WHERE sender_id = ? AND client_message_id = ?
+                """, ROW_MAPPER, senderId, clientMessageId).stream().findFirst();
+    }
+
+    public Optional<Long> position(UUID conversationId, UUID messageId) {
+        return jdbcTemplate.query("SELECT message_order FROM public.messages WHERE conversation_id = ? AND message_id = ?",
+                (row, index) -> row.getLong("message_order"), conversationId, messageId).stream().findFirst();
+    }
+
+    public int markRead(UUID conversationId, UUID receiverId, long through) {
+        return jdbcTemplate.update("""
+                UPDATE public.messages SET is_read = TRUE
+                WHERE conversation_id = ? AND receiver_id = ? AND is_read = FALSE AND message_order <= ?
+                """, conversationId, receiverId, through);
+    }
+
+    public long unread(UUID conversationId, UUID receiverId) {
+        return jdbcTemplate.queryForObject("SELECT count(*) FROM public.messages WHERE conversation_id = ? AND receiver_id = ? AND is_read = FALSE",
+                Long.class, conversationId, receiverId);
+    }
 
 }

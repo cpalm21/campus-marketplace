@@ -83,6 +83,8 @@ lifecycle rules. The create contract from PR #20 uses `title` and `categoryId`.
   rollout, database access model, and test instructions.
 - [Recent merge review](docs/backend-review-2026-11-15.md): reviewed PRs, completed
   work, and remaining frontend/messaging/transaction tasks.
+- [Messaging API](docs/messaging-api.md): persistent conversations, inboxes, seller
+  replies, history pagination, unread/read acknowledgments, retries, and rollout.
 
 The frontend still uses sample listings and local saves until it is connected to
 these APIs. Image endpoints store already-hosted HTTPS URLs; file uploads are a
@@ -122,6 +124,8 @@ Review `npx supabase db push --dry-run` before committing changes.
 - `20261105192356_add_firebase_auth_fields.sql` adds Firebase profiles and university email domains.
 - `20261116031531_marketplace_listing_workflows.sql` adds soft removal, feed indexes, required timestamps, and RLS.
 - `20261116031544_saved_listing_pagination.sql` supports paginated favorites and requires a save timestamp.
+- `20261120152115_messaging_threads.sql` requires message timestamps/read flags and indexes legacy reads.
+- `20261201034800_persistent_messaging_conversations.sql` backfills conversations and adds ordering, retries, membership guards, and inbox indexes.
 
 Add a new migration instead of editing one already applied. Keep the timestamp
 prefix of applied migrations unchanged, even when renaming their descriptions.
