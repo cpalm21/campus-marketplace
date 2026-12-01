@@ -265,3 +265,8 @@ preserving both directions, IDs, content, timestamps, and read flags. A separate
 ambiguous-data check confirmed the migration failed and rolled back, retaining
 the original row and leaving no partial conversations schema. No production data
 or hosted schemas were used for these checks.
+
+CI also exposed a pre-existing listing-test race: polling `pg_stat_activity` inside
+one transaction could keep a cached backend snapshot and miss a newly opened
+waiting connection. Both messaging and listing concurrency checks now inspect
+live `pg_locks` entries and their blockers instead of relying on that snapshot.
