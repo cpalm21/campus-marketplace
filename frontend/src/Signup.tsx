@@ -118,7 +118,11 @@ function Field({
 }
 
 export default function Signup() {
-  const [name, setName] = useState("")
+  // Two fields rather than one "Full name" split on a space: the users table
+  // stores first_name and last_name separately, and guessing where to split
+  // gets middle names and single-word names wrong.
+  const [firstName, setFirstName] = useState("")
+  const [lastName, setLastName] = useState("")
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
@@ -139,8 +143,17 @@ export default function Signup() {
     const nextErrors: Record<string, string> = {}
     const cleanEmail = email.trim()
 
-    if (!name.trim()) {
-      nextErrors.name = "Please enter your name."
+    // 50 characters is the first_name and last_name column width, checked here
+    // so an over-long name is a message on the field rather than a 400.
+    if (!firstName.trim()) {
+      nextErrors.firstName = "Please enter your first name."
+    } else if (firstName.trim().length > 50) {
+      nextErrors.firstName = "Use 50 characters or fewer."
+    }
+    if (!lastName.trim()) {
+      nextErrors.lastName = "Please enter your last name."
+    } else if (lastName.trim().length > 50) {
+      nextErrors.lastName = "Use 50 characters or fewer."
     }
     if (!/^[^\s@]+@udel\.edu$/i.test(cleanEmail)) {
       nextErrors.email = "Use your University of Delaware email ending in @udel.edu."
@@ -158,7 +171,7 @@ export default function Signup() {
     setIsSubmitting(true)
     try {
       // Keep the existing Firebase authService signup and email verification flow.
-      await signUp(cleanEmail, password, confirmPassword)
+      await signUp(cleanEmail, password, confirmPassword, firstName, lastName)
       setSuccess("Account created! Check your UD email for the verification link.")
       setPassword("")
       setConfirmPassword("")
@@ -186,15 +199,29 @@ export default function Signup() {
 
           <form className="stack-form" onSubmit={handleSubmit} noValidate>
             <fieldset className="signup-fields" disabled={isSubmitting}>
-              <Field label="Full name" error={errors.name}>
+              <Field label="First name" error={errors.firstName}>
                 <input
                   type="text"
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  placeholder="Alex Morgan"
-                  autoComplete="name"
+                  value={firstName}
+                  onChange={(event) => setFirstName(event.target.value)}
+                  placeholder="Alex"
+                  autoComplete="given-name"
+                  maxLength={50}
                   required
-                  aria-invalid={Boolean(errors.name)}
+                  aria-invalid={Boolean(errors.firstName)}
+                />
+              </Field>
+
+              <Field label="Last name" error={errors.lastName}>
+                <input
+                  type="text"
+                  value={lastName}
+                  onChange={(event) => setLastName(event.target.value)}
+                  placeholder="Morgan"
+                  autoComplete="family-name"
+                  maxLength={50}
+                  required
+                  aria-invalid={Boolean(errors.lastName)}
                 />
               </Field>
 
