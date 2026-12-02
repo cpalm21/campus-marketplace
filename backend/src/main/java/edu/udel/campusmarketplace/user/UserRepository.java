@@ -93,7 +93,8 @@ public class UserRepository {
 				INSERT INTO users (firebase_uid, email, university_id, first_name, last_name)
 				VALUES (?, ?, ?, ?, ?)
 				ON CONFLICT (firebase_uid) DO UPDATE SET firebase_uid = EXCLUDED.firebase_uid
-				RETURNING """ + COLUMNS;
+				RETURNING
+				""" + COLUMNS;
 
 		return jdbcTemplate.queryForObject(
 				sql,
@@ -122,7 +123,8 @@ public class UserRepository {
 				WHERE firebase_uid = ?
 				  AND first_name IS NULL
 				  AND last_name IS NULL
-				RETURNING """ + COLUMNS;
+				RETURNING
+				""" + COLUMNS;
 
 		return jdbcTemplate.query(sql, ROW_MAPPER, firstName, lastName, firebaseUid).stream().findFirst();
 	}
