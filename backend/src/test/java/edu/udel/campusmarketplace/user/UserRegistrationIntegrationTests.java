@@ -33,7 +33,7 @@ class UserRegistrationIntegrationTests {
             var register = (java.util.concurrent.Callable<User>) () -> {
                 ready.countDown();
                 if (!start.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Start timed out");
-                return users.insert(new NewUser(uid, email, university));
+                return users.insert(new NewUser(uid, email, university, "First", "Last"));
             };
             var first = executor.submit(register);
             var second = executor.submit(register);
@@ -41,7 +41,15 @@ class UserRegistrationIntegrationTests {
             start.countDown();
             assertThat(first.get(15, TimeUnit.SECONDS).userId()).isEqualTo(second.get(15, TimeUnit.SECONDS).userId());
             assertThat(jdbc.queryForObject("SELECT count(*) FROM users WHERE firebase_uid = ?", Integer.class, uid)).isEqualTo(1);
-            assertThat(service.register(new VerifiedUser(uid, email, false)).email()).isEqualTo(email);
+            // Null request: the login path, which posts no body.
+            assertThat(service.register(new VerifiedUser(uid, email, false), null).email()).isEqualTo(email);
+            // Both racing inserts carried the same name, so one is stored. A
+            // later registration offering a different one must not rename the
+            // account, which is the condition fillMissingName rechecks.
+            UserResponse renamed = service.register(
+                    new VerifiedUser(uid, email, false), new RegisterRequest("Someone", "Else"));
+            assertThat(renamed.firstName()).isEqualTo("First");
+            assertThat(renamed.lastName()).isEqualTo("Last");
         } finally {
             start.countDown();
             jdbc.update("DELETE FROM users WHERE firebase_uid = ?", uid);

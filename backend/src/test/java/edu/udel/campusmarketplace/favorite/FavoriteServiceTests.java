@@ -40,7 +40,7 @@ class FavoriteServiceTests {
     @BeforeEach
     void fixtures() {
         when(users.findByFirebaseUid("buyer")).thenReturn(Optional.of(
-                new User(userId, "buyer", "buyer@udel.edu", universityId, Instant.now())));
+                new User(userId, "buyer", "buyer@udel.edu", universityId, "Test", "User", Instant.now())));
         when(users.findUniversityIdByEmailDomain("udel.edu")).thenReturn(Optional.of(universityId));
     }
 

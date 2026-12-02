@@ -15,11 +15,16 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class UserRepository {
 
+	private static final String COLUMNS =
+			"user_id, firebase_uid, email, university_id, first_name, last_name, created_at";
+
 	private static final RowMapper<User> ROW_MAPPER = (rs, rowNum) -> new User(
 			rs.getObject("user_id", UUID.class),
 			rs.getString("firebase_uid"),
 			rs.getString("email"),
 			rs.getObject("university_id", UUID.class),
+			rs.getString("first_name"),
+			rs.getString("last_name"),
 			rs.getTimestamp("created_at") == null
 					? null
 					: rs.getTimestamp("created_at").toInstant());
@@ -36,9 +41,8 @@ public class UserRepository {
 	 * @return the user, or empty when nobody has registered with that UID
 	 */
 	public Optional<User> findByFirebaseUid(String firebaseUid) {
-		String sql = """
-				SELECT user_id, firebase_uid, email, university_id, created_at
-				FROM users
+		String sql = "SELECT " + COLUMNS + """
+				 FROM users
 				WHERE firebase_uid = ?
 				""";
 
@@ -77,21 +81,50 @@ public class UserRepository {
 	 *
 	 * RETURNING hands back user_id and created_at in the same round trip, so
 	 * the database generates both and we never invent a UUID in Java.
+	 *
+	 * The conflict clause stays a no-op touch of firebase_uid rather than
+	 * writing the incoming name. Two first-time registrations racing each
+	 * other must converge on one row, and the loser must not overwrite the
+	 * name the winner stored. Filling in a name that is genuinely missing is
+	 * {@link #fillMissingName}'s job, where the condition can be stated.
 	 */
 	public User insert(NewUser newUser) {
 		String sql = """
-				INSERT INTO users (firebase_uid, email, university_id)
-				VALUES (?, ?, ?)
+				INSERT INTO users (firebase_uid, email, university_id, first_name, last_name)
+				VALUES (?, ?, ?, ?, ?)
 				ON CONFLICT (firebase_uid) DO UPDATE SET firebase_uid = EXCLUDED.firebase_uid
-				RETURNING user_id, firebase_uid, email, university_id, created_at
-				""";
+				RETURNING """ + COLUMNS;
 
 		return jdbcTemplate.queryForObject(
 				sql,
 				ROW_MAPPER,
 				newUser.firebaseUid(),
 				newUser.email(),
-				newUser.universityId());
+				newUser.universityId(),
+				newUser.firstName(),
+				newUser.lastName());
+	}
+
+	/**
+	 * Stores a name on a profile that has none, and returns the updated row.
+	 *
+	 * Only a row with neither name set is touched, so a stored name is never
+	 * replaced. That makes this safe to call on every registration: the first
+	 * name given wins, and a later sign-in cannot rename the account. Renaming
+	 * belongs to a profile-editing endpoint that does not exist yet.
+	 *
+	 * @return the updated user, or empty when the row already had a name
+	 */
+	public Optional<User> fillMissingName(String firebaseUid, String firstName, String lastName) {
+		String sql = """
+				UPDATE users
+				SET first_name = ?, last_name = ?
+				WHERE firebase_uid = ?
+				  AND first_name IS NULL
+				  AND last_name IS NULL
+				RETURNING """ + COLUMNS;
+
+		return jdbcTemplate.query(sql, ROW_MAPPER, firstName, lastName, firebaseUid).stream().findFirst();
 	}
 
 }

@@ -59,9 +59,9 @@ class ListingIntegrationTests {
         UUID udel = users.findUniversityIdByEmailDomain("udel.edu").orElseThrow();
         UUID templeId = users.findUniversityIdByEmailDomain("temple.edu").orElseThrow();
         String suffix = UUID.randomUUID().toString();
-        seller = users.insert(new NewUser("seller-" + suffix, "seller-" + suffix + "@udel.edu", udel));
-        other = users.insert(new NewUser("other-" + suffix, "other-" + suffix + "@udel.edu", udel));
-        temple = users.insert(new NewUser("temple-" + suffix, "temple-" + suffix + "@temple.edu", templeId));
+        seller = users.insert(new NewUser("seller-" + suffix, "seller-" + suffix + "@udel.edu", udel, "First", "Last"));
+        other = users.insert(new NewUser("other-" + suffix, "other-" + suffix + "@udel.edu", udel, "First", "Last"));
+        temple = users.insert(new NewUser("temple-" + suffix, "temple-" + suffix + "@temple.edu", templeId, "First", "Last"));
         category = jdbc.queryForObject("INSERT INTO categories(name) VALUES (?) RETURNING category_id",
                 Integer.class, "test-" + suffix);
         identity = new VerifiedUser(seller.firebaseUid(), seller.email(), true);

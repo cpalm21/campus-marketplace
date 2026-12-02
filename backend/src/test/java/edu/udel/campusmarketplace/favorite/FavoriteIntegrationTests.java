@@ -65,9 +65,9 @@ class FavoriteIntegrationTests {
         String suffix = UUID.randomUUID().toString();
         UUID udel = users.findUniversityIdByEmailDomain("udel.edu").orElseThrow();
         UUID templeId = users.findUniversityIdByEmailDomain("temple.edu").orElseThrow();
-        seller = users.insert(new NewUser("seller-" + suffix, "seller-" + suffix + "@udel.edu", udel));
-        buyer = users.insert(new NewUser("buyer-" + suffix, "buyer-" + suffix + "@udel.edu", udel));
-        temple = users.insert(new NewUser("temple-" + suffix, "temple-" + suffix + "@temple.edu", templeId));
+        seller = users.insert(new NewUser("seller-" + suffix, "seller-" + suffix + "@udel.edu", udel, "First", "Last"));
+        buyer = users.insert(new NewUser("buyer-" + suffix, "buyer-" + suffix + "@udel.edu", udel, "First", "Last"));
+        temple = users.insert(new NewUser("temple-" + suffix, "temple-" + suffix + "@temple.edu", templeId, "First", "Last"));
         sellerIdentity = new VerifiedUser(seller.firebaseUid(), seller.email(), true);
         buyerIdentity = new VerifiedUser(buyer.firebaseUid(), buyer.email(), true);
         category = jdbc.queryForObject("SELECT category_id FROM categories WHERE name = 'Furniture'", Integer.class);
