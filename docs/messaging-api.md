@@ -124,6 +124,11 @@ sends require Available or Reserved. Sold returns 409; removed returns 404.
 The latest message and inbox activity time advance on a new send. A normal
 successful replay does not reorder the inbox.
 
+Retry detection runs again after waiting for the listing lock. If the original
+send committed while that retry waited, the stored message is returned even if
+the listing was sold or removed in the meantime. This also covers an initial
+buyer send whose conversation did not exist when the retry first checked.
+
 Send transactions lock the listing first, then the conversation. A concurrent
 sale or soft removal therefore completes before a waiting send rechecks the state.
 Opening a new conversation uses the same listing lock. No Firebase network calls

@@ -3,6 +3,7 @@ package edu.udel.campusmarketplace.message;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -65,7 +66,14 @@ public class ConversationService {
             MessageResponse replay = replay(existing.get(), user, request);
             if (replay != null) return replay;
         }
-        Listing listing = writableListing(listingId, user);
+        var lockedListing = listings.find(listingId, user.universityId(), true);
+        // The first send may have created its conversation while this request waited for the listing lock.
+        existing = conversations.findForBuyer(listingId, user.userId(), user.universityId());
+        if (existing.isPresent()) {
+            MessageResponse replay = replay(existing.get(), user, request);
+            if (replay != null) return replay;
+        }
+        Listing listing = requireWritable(lockedListing);
         requireBuyer(listing, user);
         UUID id = conversations.open(listingId, user.userId(), listing.userId());
         Conversation conversation = member(id, user, true);
@@ -80,7 +88,11 @@ public class ConversationService {
         MessageResponse replay = replay(conversation, user, request);
         if (replay != null) return replay;
         // Always listing before conversation. Read receipts only lock the conversation.
-        writableListing(conversation.listingId(), user);
+        var lockedListing = listings.find(conversation.listingId(), user.universityId(), true);
+        // Replays remain successful even if a sale/removal committed alongside the original send.
+        replay = replay(conversation, user, request);
+        if (replay != null) return replay;
+        requireWritable(lockedListing);
         conversation = member(id, user, true);
         return append(conversation, user, request);
     }
@@ -126,7 +138,11 @@ public class ConversationService {
     }
 
     private Listing writableListing(UUID listingId, User user) {
-        Listing listing = listings.find(listingId, user.universityId(), true).orElseThrow(() ->
+        return requireWritable(listings.find(listingId, user.universityId(), true));
+    }
+
+    private static Listing requireWritable(Optional<Listing> candidate) {
+        Listing listing = candidate.orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "Listing not found."));
         if (listing.status().equals("Sold")) throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "This item has sold, so it can no longer be messaged about.");
