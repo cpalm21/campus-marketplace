@@ -23,6 +23,11 @@ Different buyers always have separate histories. The caller must be one of the
 two participants and both profiles must belong to the caller's university.
 Unknown, nonparticipant, and other-campus conversation IDs return 404.
 
+Listing, buyer, and seller membership are fixed when the conversation is created,
+including empty conversations. There is no reassignment endpoint; the database
+also rejects membership changes made through direct SQL. Activity updates and
+same-value conversation upserts remain supported.
+
 The server derives sender, receiver, buyer, and seller IDs. Extra participant
 fields in a request cannot redirect a message. Responses expose conversation,
 listing, and message IDs but not participant IDs, emails, or Firebase UIDs.
@@ -205,6 +210,12 @@ The migration:
 - Enables RLS on conversations, matching the existing messages table. No direct
   Data API policies are granted; Firebase authorization runs through the trusted
   Java backend connection.
+
+The follow-up `20261203004256_immutable_conversation_membership.sql` migration adds
+the membership immutability guard. It changes no existing rows, grants no direct
+client access, and uses an invoker trigger with an empty search path. Apply it
+after the conversation migration; existing history, opens, sends, and read
+acknowledgments retain their contracts.
 
 Legacy messages that do not include the listing's actual seller cause the
 migration to stop with a clear exception. It does not guess membership, drop

@@ -126,6 +126,7 @@ Review `npx supabase db push --dry-run` before committing changes.
 - `20261116031544_saved_listing_pagination.sql` supports paginated favorites and requires a save timestamp.
 - `20261120152115_messaging_threads.sql` requires message timestamps/read flags and indexes legacy reads.
 - `20261201034800_persistent_messaging_conversations.sql` backfills conversations and adds ordering, retries, membership guards, and inbox indexes.
+- `20261203004256_immutable_conversation_membership.sql` prevents changing a conversation's listing, buyer, or seller.
 
 Add a new migration instead of editing one already applied. Keep the timestamp
 prefix of applied migrations unchanged, even when renaming their descriptions.
