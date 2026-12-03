@@ -1,12 +1,12 @@
 # Messaging backend
 
-This follow-up builds on open [PR #27](https://github.com/cpalm21/campus-marketplace/pull/27).
-The November 30 review fetched `main` at `6506802` and the messaging branch at
-`d945a3b`. Main contains the messaging UI/demo, authenticated marketplace reads,
-and listing creation. PR #27 adds buyer sends and a capped buyer-thread read;
-it explicitly leaves inboxes, seller replies, read receipts, and pagination open.
-This follow-up implements those backend workflows. No branches or PRs are merged
-and no hosted migrations are applied as part of this work.
+The messaging backend introduced by [PR #27](https://github.com/cpalm21/campus-marketplace/pull/27)
+and [PR #28](https://github.com/cpalm21/campus-marketplace/pull/28) is now merged into
+`main` through [PR #29](https://github.com/cpalm21/campus-marketplace/pull/29). The
+December 2 cleanup review fetched `main` at `d643265` and checked the latest
+messaging changes. This guide covers the current endpoints and the follow-up
+retry-race fix and immutable membership guard. No hosted migrations or deployments
+are performed as part of the cleanup.
 
 ## Authentication and privacy
 
@@ -235,7 +235,7 @@ through the Data API access model.
 
 ## Frontend integration and limitations
 
-The merged UI still uses an in-memory demo. This backend follow-up does not
+The messaging UI still uses an in-memory demo. These backend changes do not
 replace that adapter or claim the existing page delivers messages yet.
 
 To connect it, use the authenticated API client, open the listing conversation,
@@ -268,7 +268,7 @@ sale-versus-send locking, and a new unseen message arriving before an acknowledg
 Migration checks cover fresh schema/seed, populated legacy conversion, and rollback
 on ambiguous legacy data. Never run these fixture-writing tests against production.
 
-### Recorded validation
+### November 30 validation
 
 The full Maven suite passed **167 tests with zero failures, errors, or skips** on
 an isolated PostgreSQL 14 database and Java 21, with
@@ -286,3 +286,23 @@ CI also exposed a pre-existing listing-test race: polling `pg_stat_activity` ins
 one transaction could keep a cached backend snapshot and miss a newly opened
 waiting connection. Both messaging and listing concurrency checks now inspect
 live `pg_locks` entries and their blockers instead of relying on that snapshot.
+
+### December 2 cleanup
+
+The follow-up consists of three focused commits: replay successful requests that
+commit while a retry waits for the listing lock, protect conversation membership
+from reassignment, and isolate message normalization/validation from the legacy
+buyer service. Sends and replay comparisons now share a validated draft, and
+requests without retry keys skip optional retry-key lookups.
+
+Four competing-transaction regressions first reproduced the sale/removal retry
+failure on both send routes, then passed with the fix. Three database regressions
+verify that buyer, seller, and listing reassignment fail with the membership guard,
+including empty conversations. Existing open/upsert, read, send, and privacy tests
+continue to validate unchanged API contracts.
+
+Final cleanup verification passed 174 tests with no failures, errors, or skips on
+PostgreSQL 16 / Java 21 with `-Duser.timezone=America/New_York`. The complete
+migration chain, updated seed, and ten-table RLS probe passed on a fresh database;
+the new membership guard also passed on the populated test database. No hosted
+database changes were applied.
