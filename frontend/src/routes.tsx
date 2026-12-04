@@ -7,6 +7,7 @@ import ListingFormPage from "./ListingFormPage";
 import RequireAuth from "./RequireAuth";
 import ListingDetailPage from "./ListingDetailPage";
 import SavedListingsPage from "./SavedListingsPage";
+import AccountSettingsPage from "./AccountSettingsPage";
 
 export const router = createBrowserRouter([
   { path: "/listings/:listingId", Component: ListingDetailPage },
@@ -31,5 +32,9 @@ export const router = createBrowserRouter([
   {
     path: "/saved",
     Component: SavedListingsPage
+  },
+  {
+    path: "/settings",
+    element: <RequireAuth><AccountSettingsPage /></RequireAuth>
   },
 ])
