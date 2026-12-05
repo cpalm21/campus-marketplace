@@ -5,8 +5,11 @@ import { cleanup, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, it } from "vitest"
 import { MemoryRouter } from "react-router"
+import type { User } from "firebase/auth"
 import LandingPage from "./landingpage"
 import { MarketplaceLayout } from "./marketplaceComponents"
+import AccountSettingsPage from "./AccountSettingsPage"
+import { AuthContext } from "./authContext"
 
 afterEach(cleanup)
 
@@ -121,5 +124,34 @@ describe("LandingPage", () => {
       "href",
       "/saved",
     )
+  })
+
+  it("shows account settings for the signed-in user", () => {
+    const user = {
+      email: "student@udel.edu",
+      emailVerified: true,
+      displayName: "Student",
+    } as unknown as User
+
+    render(
+      <AuthContext.Provider
+        value={{
+          user,
+          loading: false,
+          signedIn: true,
+          signOut: async () => undefined,
+        }}
+      >
+        <MemoryRouter>
+          <AccountSettingsPage />
+        </MemoryRouter>
+      </AuthContext.Provider>,
+    )
+
+    expect(
+      screen.getByRole("heading", { name: "Account settings" }),
+    ).toBeInTheDocument()
+    expect(screen.getByDisplayValue("Student")).toBeInTheDocument()
+    expect(screen.getByDisplayValue("student@udel.edu")).toBeInTheDocument()
   })
 })
