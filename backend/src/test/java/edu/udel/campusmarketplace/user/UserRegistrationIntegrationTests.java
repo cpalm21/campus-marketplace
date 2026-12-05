@@ -22,6 +22,40 @@ class UserRegistrationIntegrationTests {
     @Autowired private UserService service;
     @Autowired private JdbcTemplate jdbc;
 
+    /**
+     * Executes the profile-edit statements against a real database.
+     *
+     * The controller tests mock this repository, so they would pass against
+     * SQL that cannot parse — which is exactly how a broken RETURNING clause
+     * reached main once already. Anything added to UserRepository needs a case
+     * here before it can be trusted.
+     */
+    @Test
+    void updateNameReplacesAStoredNameAndReportsAnUnknownProfile() {
+        String uid = "profile-update-" + UUID.randomUUID();
+        String email = uid + "@udel.edu";
+        UUID university = users.findUniversityIdByEmailDomain("UDEL.EDU").orElseThrow();
+        try {
+            users.insert(new NewUser(uid, email, university, "First", "Last"));
+
+            User updated = users.updateName(uid, "Jordan", "Rivera").orElseThrow();
+            assertThat(updated.firstName()).isEqualTo("Jordan");
+            assertThat(updated.lastName()).isEqualTo("Rivera");
+            assertThat(updated.displayName()).isEqualTo("Jordan Rivera");
+
+            // Unlike fillMissingName, this overwrites rather than refusing.
+            assertThat(users.findByFirebaseUid(uid).orElseThrow().firstName()).isEqualTo("Jordan");
+
+            // fillMissingName must still refuse to rename a profile that has one.
+            assertThat(users.fillMissingName(uid, "Someone", "Else")).isEmpty();
+            assertThat(users.findByFirebaseUid(uid).orElseThrow().firstName()).isEqualTo("Jordan");
+
+            assertThat(users.updateName("no-such-uid-" + UUID.randomUUID(), "A", "B")).isEmpty();
+        } finally {
+            jdbc.update("DELETE FROM users WHERE firebase_uid = ?", uid);
+        }
+    }
+
     @Test
     void concurrentFirstRegistrationsConvergeOnOneProfile() throws Exception {
         String uid = "registration-" + UUID.randomUUID();
