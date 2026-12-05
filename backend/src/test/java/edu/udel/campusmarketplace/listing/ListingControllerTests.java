@@ -65,7 +65,7 @@ class ListingControllerTests {
 				.thenReturn(new VerifiedUser(FIREBASE_UID, "palmerc@udel.edu", true));
 		UUID universityId = UUID.fromString("11111111-1111-1111-1111-111111111111");
         when(userRepository.findByFirebaseUid(FIREBASE_UID)).thenReturn(Optional.of(
-                new User(USER_ID, FIREBASE_UID, "palmerc@udel.edu", universityId, Instant.now())));
+                new User(USER_ID, FIREBASE_UID, "palmerc@udel.edu", universityId, "Test", "User", Instant.now())));
         when(userRepository.findUniversityIdByEmailDomain("udel.edu")).thenReturn(Optional.of(universityId));
 		when(listingRepository.categoryExists(CATEGORY_ID)).thenReturn(true);
 		when(listingRepository.insert(any())).thenAnswer(call -> stored(call.getArgument(0)));

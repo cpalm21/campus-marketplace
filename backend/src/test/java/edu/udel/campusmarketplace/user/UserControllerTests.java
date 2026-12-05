@@ -18,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -60,12 +61,26 @@ class UserControllerTests {
 	}
 
 	private static User storedUser() {
-		return new User(USER_ID, FIREBASE_UID, UD_EMAIL, UD_ID, Instant.now());
+		return new User(USER_ID, FIREBASE_UID, UD_EMAIL, UD_ID, "Test", "User", Instant.now());
 	}
 
+	/** A profile from before the signup form sent a name. */
+	private static User namelessUser() {
+		return new User(USER_ID, FIREBASE_UID, UD_EMAIL, UD_ID, null, null, Instant.now());
+	}
+
+	/** A login, which has no name to send and so posts no body at all. */
 	private ResultActions register() throws Exception {
 		return mockMvc.perform(post("/api/users/register")
 				.header(HttpHeaders.AUTHORIZATION, "Bearer any-token"));
+	}
+
+	/** A signup, which posts the name the form collected. */
+	private ResultActions register(String json) throws Exception {
+		return mockMvc.perform(post("/api/users/register")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer any-token")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(json));
 	}
 
 	@Test
@@ -79,7 +94,116 @@ class UserControllerTests {
 				.andExpect(jsonPath("$.firebaseUid").value(FIREBASE_UID))
 				.andExpect(jsonPath("$.email").value(UD_EMAIL));
 
-		verify(userRepository).insert(new NewUser(FIREBASE_UID, UD_EMAIL, UD_ID));
+		// A login posts no body, so the row is created without a name rather
+		// than with an invented one.
+		verify(userRepository).insert(new NewUser(FIREBASE_UID, UD_EMAIL, UD_ID, null, null));
+	}
+
+	@Test
+	void registerStoresTheNameTheSignupFormSent() throws Exception {
+		callerIs(FIREBASE_UID, UD_EMAIL, false);
+		when(userRepository.findByFirebaseUid(FIREBASE_UID)).thenReturn(Optional.empty());
+		when(userRepository.insert(any())).thenReturn(storedUser());
+
+		register("{\"firstName\":\"Alex\",\"lastName\":\"Morgan\"}")
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.firstName").value("Test"))
+				.andExpect(jsonPath("$.lastName").value("User"));
+
+		verify(userRepository).insert(new NewUser(FIREBASE_UID, UD_EMAIL, UD_ID, "Alex", "Morgan"));
+	}
+
+	/** Surrounding whitespace is the submitter's, not part of the name. */
+	@Test
+	void registerTrimsASubmittedName() throws Exception {
+		callerIs(FIREBASE_UID, UD_EMAIL, false);
+		when(userRepository.findByFirebaseUid(FIREBASE_UID)).thenReturn(Optional.empty());
+		when(userRepository.insert(any())).thenReturn(storedUser());
+
+		register("{\"firstName\":\"  Alex  \",\"lastName\":\"  Morgan \"}").andExpect(status().isOk());
+
+		verify(userRepository).insert(new NewUser(FIREBASE_UID, UD_EMAIL, UD_ID, "Alex", "Morgan"));
+	}
+
+	/**
+	 * A blank name means none was given, not that a stored one should be
+	 * erased, so it is stored as null rather than as an empty string.
+	 */
+	@Test
+	void registerTreatsABlankNameAsAbsent() throws Exception {
+		callerIs(FIREBASE_UID, UD_EMAIL, false);
+		when(userRepository.findByFirebaseUid(FIREBASE_UID)).thenReturn(Optional.empty());
+		when(userRepository.insert(any())).thenReturn(storedUser());
+
+		register("{\"firstName\":\"   \",\"lastName\":\"\"}").andExpect(status().isOk());
+
+		verify(userRepository).insert(new NewUser(FIREBASE_UID, UD_EMAIL, UD_ID, null, null));
+	}
+
+	/** first_name and last_name are VARCHAR(50), so 51 characters is a 400. */
+	@Test
+	void registerRejectsAnOverlongName() throws Exception {
+		callerIs(FIREBASE_UID, UD_EMAIL, false);
+		when(userRepository.findByFirebaseUid(FIREBASE_UID)).thenReturn(Optional.empty());
+
+		register("{\"firstName\":\"" + "a".repeat(51) + "\",\"lastName\":\"Morgan\"}")
+				.andExpect(status().isBadRequest());
+
+		verify(userRepository, never()).insert(any());
+	}
+
+	/**
+	 * A profile created before the form sent a name picks one up on a later
+	 * call, which is how the existing nameless accounts acquire names.
+	 */
+	@Test
+	void registerFillsInAMissingNameOnALaterCall() throws Exception {
+		callerIs(FIREBASE_UID, UD_EMAIL, true);
+		when(userRepository.findByFirebaseUid(FIREBASE_UID)).thenReturn(Optional.of(namelessUser()));
+		when(userRepository.fillMissingName(FIREBASE_UID, "Alex", "Morgan"))
+				.thenReturn(Optional.of(storedUser()));
+
+		register("{\"firstName\":\"Alex\",\"lastName\":\"Morgan\"}")
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.firstName").value("Test"));
+
+		verify(userRepository).fillMissingName(FIREBASE_UID, "Alex", "Morgan");
+		verify(userRepository, never()).insert(any());
+	}
+
+	/**
+	 * The login path must not touch a stored name. It posts no body, so there
+	 * is nothing to write and no reason to attempt a fill.
+	 */
+	@Test
+	void registerOnLoginLeavesAStoredNameAlone() throws Exception {
+		callerIs(FIREBASE_UID, UD_EMAIL, true);
+		when(userRepository.findByFirebaseUid(FIREBASE_UID)).thenReturn(Optional.of(storedUser()));
+
+		register()
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.firstName").value("Test"))
+				.andExpect(jsonPath("$.lastName").value("User"));
+
+		verify(userRepository, never()).fillMissingName(any(), any(), any());
+		verify(userRepository, never()).insert(any());
+	}
+
+	/**
+	 * A nameless profile signing in without a name stays nameless, and no
+	 * pointless update is issued.
+	 */
+	@Test
+	void registerOnLoginDoesNotFillANamelessProfileWithNothing() throws Exception {
+		callerIs(FIREBASE_UID, UD_EMAIL, true);
+		when(userRepository.findByFirebaseUid(FIREBASE_UID)).thenReturn(Optional.of(namelessUser()));
+
+		register()
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.firstName").doesNotExist())
+				.andExpect(jsonPath("$.lastName").doesNotExist());
+
+		verify(userRepository, never()).fillMissingName(any(), any(), any());
 	}
 
 	/**

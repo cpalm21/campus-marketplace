@@ -77,7 +77,7 @@ class ConversationIntegrationTests {
 
     private User user(String prefix, UUID university, String domain) {
         String uid = prefix + "-" + UUID.randomUUID();
-        return users.insert(new NewUser(uid, uid + "@" + domain, university));
+        return users.insert(new NewUser(uid, uid + "@" + domain, university, "First", "Last"));
     }
 
     private UUID createListing(String title) {

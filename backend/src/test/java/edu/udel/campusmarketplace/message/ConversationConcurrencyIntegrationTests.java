@@ -53,8 +53,8 @@ class ConversationConcurrencyIntegrationTests {
     void fixtures() {
         UUID university = users.findUniversityIdByEmailDomain("udel.edu").orElseThrow();
         String suffix = UUID.randomUUID().toString();
-        seller = users.insert(new NewUser("seller-" + suffix, "seller-" + suffix + "@udel.edu", university));
-        buyer = users.insert(new NewUser("buyer-" + suffix, "buyer-" + suffix + "@udel.edu", university));
+        seller = users.insert(new NewUser("seller-" + suffix, "seller-" + suffix + "@udel.edu", university, "First", "Last"));
+        buyer = users.insert(new NewUser("buyer-" + suffix, "buyer-" + suffix + "@udel.edu", university, "First", "Last"));
         sellerIdentity = new VerifiedUser(seller.firebaseUid(), seller.email(), true);
         buyerIdentity = new VerifiedUser(buyer.firebaseUid(), buyer.email(), true);
         int category = jdbc.queryForObject("SELECT category_id FROM categories WHERE name = 'Furniture'", Integer.class);

@@ -92,7 +92,7 @@ class MessageControllerTests {
 	void theCallerIsRegisteredAndTheListingIsAvailable() {
 		when(tokenVerifier.verify(any())).thenReturn(new VerifiedUser(FIREBASE_UID, EMAIL, true));
 		when(userRepository.findByFirebaseUid(FIREBASE_UID)).thenReturn(Optional.of(
-				new User(SENDER_ID, FIREBASE_UID, EMAIL, UNIVERSITY_ID, Instant.now())));
+				new User(SENDER_ID, FIREBASE_UID, EMAIL, UNIVERSITY_ID, "Test", "User", Instant.now())));
 		when(userRepository.findUniversityIdByEmailDomain("udel.edu")).thenReturn(Optional.of(UNIVERSITY_ID));
 		when(listingRepository.find(eq(LISTING_ID), eq(UNIVERSITY_ID), org.mockito.ArgumentMatchers.anyBoolean()))
 				.thenReturn(Optional.of(listing("Available")));
@@ -254,7 +254,7 @@ class MessageControllerTests {
 	@Test
 	void rejectsMessagingYourOwnListing() throws Exception {
 		when(userRepository.findByFirebaseUid(FIREBASE_UID)).thenReturn(Optional.of(
-				new User(SELLER_ID, FIREBASE_UID, EMAIL, UNIVERSITY_ID, Instant.now())));
+				new User(SELLER_ID, FIREBASE_UID, EMAIL, UNIVERSITY_ID, "Test", "User", Instant.now())));
 
 		send(text("Hello")).andExpect(status().isForbidden())
 				.andExpect(jsonPath("$.message").value("You cannot message yourself about your own listing."));
@@ -368,7 +368,7 @@ class MessageControllerTests {
 	@Test
 	void refusesToReadAThreadAsTheSeller() throws Exception {
 		when(userRepository.findByFirebaseUid(FIREBASE_UID)).thenReturn(Optional.of(
-				new User(SELLER_ID, FIREBASE_UID, EMAIL, UNIVERSITY_ID, Instant.now())));
+				new User(SELLER_ID, FIREBASE_UID, EMAIL, UNIVERSITY_ID, "Test", "User", Instant.now())));
 
 		read().andExpect(status().isConflict());
 		verify(messageRepository, never()).findThread(any(), any(), any(), anyInt());
