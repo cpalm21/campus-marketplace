@@ -319,4 +319,21 @@ class ConversationIntegrationTests {
                 INSERT INTO messages(conversation_id, listing_id, sender_id, receiver_id, message) VALUES (?, ?, ?, ?, 'Invalid')
                 """, id, listingId, other.userId(), seller.userId())).isInstanceOf(DataIntegrityViolationException.class);
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"buyer_id", "seller_id", "listing_id"})
+    void conversationMembershipCannotBeReassignedEvenBeforeAnyMessages(String column) {
+        UUID id = open(buyer);
+        UUID replacement = column.equals("listing_id") ? createListing("Another listing") : other.userId();
+        // Column names come only from this test's fixed allowlist.
+        assertThatThrownBy(() -> jdbc.update("UPDATE conversations SET " + column + " = ? WHERE conversation_id = ?", replacement, id))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .satisfies(error -> {
+                    Throwable root = error;
+                    while (root.getCause() != null) root = root.getCause();
+                    assertThat(root).isInstanceOf(java.sql.SQLException.class);
+                    assertThat(((java.sql.SQLException) root).getSQLState()).isEqualTo("23514");
+                    assertThat(root.getMessage()).contains("Conversation membership is immutable");
+                });
+    }
 }

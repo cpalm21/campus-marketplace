@@ -12,10 +12,9 @@ import edu.udel.campusmarketplace.auth.VerifiedUser;
 import edu.udel.campusmarketplace.listing.ListingRepository;
 import edu.udel.campusmarketplace.user.CurrentUserService;
 
-/** Backwards-compatible buyer routes and shared message text validation. */
+/** Backwards-compatible buyer routes. New message workflows live in ConversationService. */
 @Service
 public class MessageService {
-    private static final int TEXT_MAX = 2000;
     private static final int THREAD_MAX = 200;
     private final MessageRepository messageRepository;
     private final ListingRepository listingRepository;
@@ -52,29 +51,5 @@ public class MessageService {
         return messageRepository.findThread(listingId, caller.userId(), listing.userId(), THREAD_MAX)
                 .stream().map(message -> MessageResponse.of(message, caller.userId())).toList();
     }
-
-	static void validate(SendMessageRequest request) {
-		if (request == null) {
-			throw badRequest("A message body is required.");
-		}
-
-		String text = trimmed(request.text());
-		if (text.isEmpty()) {
-			throw badRequest("A message cannot be empty.");
-		}
-        if (text.indexOf('\0') >= 0) throw badRequest("A message cannot contain a null character.");
-		if (text.codePointCount(0, text.length()) > TEXT_MAX) {
-			throw badRequest("A message cannot be longer than " + TEXT_MAX + " characters.");
-		}
-	}
-
-	/** A null string counts as absent, which reads the same as an empty one. */
-	private static String trimmed(String value) {
-		return value == null ? "" : value.strip();
-	}
-
-	private static ResponseStatusException badRequest(String message) {
-		return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
-	}
 
 }

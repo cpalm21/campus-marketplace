@@ -16,6 +16,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -115,6 +117,31 @@ class ConversationConcurrencyIntegrationTests {
                     .satisfies(error -> assertThat(((ResponseStatusException) error.getCause()).getStatusCode().value()).isEqualTo(409));
         }
         assertThat(jdbc.queryForObject("SELECT count(*) FROM messages WHERE conversation_id = ?", Integer.class, conversationId)).isZero();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,Sold", "false,Removed", "true,Sold", "true,Removed"})
+    void waitingRetriesReplayCommittedMessagesEvenAfterSaleOrRemoval(boolean legacy, String state) throws Exception {
+        if (!legacy) conversationId = service.open(buyerIdentity, listingId).conversationId();
+        SendMessageRequest request = new SendMessageRequest("Retry this send", UUID.randomUUID());
+        var original = new AtomicReference<MessageResponse>();
+        var retry = new AtomicReference<Future<MessageResponse>>();
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            new TransactionTemplate(transactions).executeWithoutResult(transaction -> {
+                jdbc.queryForObject("SELECT listing_id FROM listings WHERE listing_id = ? FOR UPDATE", UUID.class, listingId);
+                int blocker = jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class);
+                retry.set(executor.submit(() -> legacy ? service.sendToSeller(buyerIdentity, listingId, request)
+                        : service.send(buyerIdentity, conversationId, request)));
+                awaitBlocked(blocker);
+                // Commit the original request and lifecycle change together, after the retry's first lookup.
+                original.set(legacy ? service.sendToSeller(buyerIdentity, listingId, request)
+                        : service.send(buyerIdentity, conversationId, request));
+                String change = state.equals("Sold") ? "status = 'Sold'" : "deleted_at = clock_timestamp()";
+                jdbc.update("UPDATE listings SET " + change + " WHERE listing_id = ?", listingId);
+            });
+            assertThat(retry.get().get(10, TimeUnit.SECONDS).messageId()).isEqualTo(original.get().messageId());
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM messages WHERE listing_id = ?", Integer.class, listingId)).isEqualTo(1);
     }
 
     @Test
