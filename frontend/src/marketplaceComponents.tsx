@@ -8,7 +8,7 @@ export function MarketplaceLayout({
   active,
   children,
 }: {
-  active: "browse" | "saved" | "messages" | null
+  active: "browse" | "saved" | "messages" | "account" | null
   children: ReactNode
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
@@ -38,6 +38,19 @@ export function MarketplaceLayout({
               onClick={closeMenu}
             >
               Messages
+            </Link>
+            {/*
+              Account settings is reachable from this header too. Without it
+              the page could only be opened by typing the URL: the account chip
+              that links there lives in ListingLayout, which none of the pages
+              using this header render.
+            */}
+            <Link
+              className={active === "account" ? "active" : undefined}
+              to="/settings"
+              onClick={closeMenu}
+            >
+              Account
             </Link>
           </nav>
           <div className="browse-nav-actions">

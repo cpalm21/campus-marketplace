@@ -4,7 +4,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -81,6 +83,145 @@ class UserControllerTests {
 				.header(HttpHeaders.AUTHORIZATION, "Bearer any-token")
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(json));
+	}
+
+	private ResultActions readProfile() throws Exception {
+		return mockMvc.perform(get("/api/users/me")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer any-token"));
+	}
+
+	private ResultActions updateProfile(String json) throws Exception {
+		var request = put("/api/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer any-token");
+		if (json != null) {
+			request = request.contentType(MediaType.APPLICATION_JSON).content(json);
+		}
+		return mockMvc.perform(request);
+	}
+
+	// ---- GET /api/users/me ------------------------------------------------
+
+	@Test
+	void profileReturnsTheStoredName() throws Exception {
+		callerIs(FIREBASE_UID, UD_EMAIL, true);
+		when(userRepository.findByFirebaseUid(FIREBASE_UID)).thenReturn(Optional.of(storedUser()));
+
+		readProfile()
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.email").value(UD_EMAIL))
+				.andExpect(jsonPath("$.firstName").value("Test"))
+				.andExpect(jsonPath("$.lastName").value("User"));
+	}
+
+	/**
+	 * Reading must work before the verification link is opened, since
+	 * registration happens first and the account should still see itself.
+	 */
+	@Test
+	void profileDoesNotRequireAVerifiedEmail() throws Exception {
+		callerIs(FIREBASE_UID, UD_EMAIL, false);
+		when(userRepository.findByFirebaseUid(FIREBASE_UID)).thenReturn(Optional.of(storedUser()));
+
+		readProfile().andExpect(status().isOk());
+	}
+
+	@Test
+	void profileRefusesACallerWithNoRegisteredRow() throws Exception {
+		callerIs(FIREBASE_UID, UD_EMAIL, true);
+		when(userRepository.findByFirebaseUid(FIREBASE_UID)).thenReturn(Optional.empty());
+
+		readProfile().andExpect(status().isForbidden());
+	}
+
+	// ---- PUT /api/users/me ------------------------------------------------
+
+	/** The edit path overwrites, unlike registration's fill-if-missing. */
+	@Test
+	void updateReplacesAnExistingName() throws Exception {
+		callerIs(FIREBASE_UID, UD_EMAIL, true);
+		when(userRepository.findByFirebaseUid(FIREBASE_UID)).thenReturn(Optional.of(storedUser()));
+		when(userRepository.updateName(FIREBASE_UID, "Jordan", "Rivera")).thenReturn(Optional.of(
+				new User(USER_ID, FIREBASE_UID, UD_EMAIL, UD_ID, "Jordan", "Rivera", Instant.now())));
+
+		updateProfile("{\"firstName\":\"Jordan\",\"lastName\":\"Rivera\"}")
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.firstName").value("Jordan"))
+				.andExpect(jsonPath("$.lastName").value("Rivera"));
+
+		verify(userRepository).updateName(FIREBASE_UID, "Jordan", "Rivera");
+	}
+
+	@Test
+	void updateTrimsTheSubmittedName() throws Exception {
+		callerIs(FIREBASE_UID, UD_EMAIL, true);
+		when(userRepository.findByFirebaseUid(FIREBASE_UID)).thenReturn(Optional.of(storedUser()));
+		when(userRepository.updateName(any(), any(), any())).thenReturn(Optional.of(storedUser()));
+
+		updateProfile("{\"firstName\":\"  Jordan \",\"lastName\":\" Rivera  \"}")
+				.andExpect(status().isOk());
+
+		verify(userRepository).updateName(FIREBASE_UID, "Jordan", "Rivera");
+	}
+
+	/**
+	 * Blank is an error here, unlike registration, where it means no name was
+	 * given. An edit that cleared a field is a mistake worth reporting.
+	 */
+	@Test
+	void updateRejectsABlankName() throws Exception {
+		callerIs(FIREBASE_UID, UD_EMAIL, true);
+		when(userRepository.findByFirebaseUid(FIREBASE_UID)).thenReturn(Optional.of(storedUser()));
+
+		updateProfile("{\"firstName\":\"   \",\"lastName\":\"Rivera\"}")
+				.andExpect(status().isBadRequest());
+
+		verify(userRepository, never()).updateName(any(), any(), any());
+	}
+
+	@Test
+	void updateRejectsAMissingBody() throws Exception {
+		callerIs(FIREBASE_UID, UD_EMAIL, true);
+		when(userRepository.findByFirebaseUid(FIREBASE_UID)).thenReturn(Optional.of(storedUser()));
+
+		updateProfile(null).andExpect(status().isBadRequest());
+
+		verify(userRepository, never()).updateName(any(), any(), any());
+	}
+
+	@Test
+	void updateRejectsAnOverlongName() throws Exception {
+		callerIs(FIREBASE_UID, UD_EMAIL, true);
+		when(userRepository.findByFirebaseUid(FIREBASE_UID)).thenReturn(Optional.of(storedUser()));
+
+		updateProfile("{\"firstName\":\"" + "a".repeat(51) + "\",\"lastName\":\"Rivera\"}")
+				.andExpect(status().isBadRequest());
+
+		verify(userRepository, never()).updateName(any(), any(), any());
+	}
+
+	/** Writing is gated on verification, the same as listings and messaging. */
+	@Test
+	void updateRefusesAnUnverifiedEmail() throws Exception {
+		callerIs(FIREBASE_UID, UD_EMAIL, false);
+		when(userRepository.findByFirebaseUid(FIREBASE_UID)).thenReturn(Optional.of(storedUser()));
+
+		updateProfile("{\"firstName\":\"Jordan\",\"lastName\":\"Rivera\"}")
+				.andExpect(status().isForbidden());
+
+		verify(userRepository, never()).updateName(any(), any(), any());
+	}
+
+	@Test
+	void updateRequiresAToken() throws Exception {
+		when(tokenVerifier.verify(any())).thenThrow(
+				new org.springframework.web.server.ResponseStatusException(
+						org.springframework.http.HttpStatus.UNAUTHORIZED, "no token"));
+
+		mockMvc.perform(put("/api/users/me")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"firstName\":\"Mallory\",\"lastName\":\"Hacker\"}"))
+				.andExpect(status().isUnauthorized());
+
+		verify(userRepository, never()).updateName(any(), any(), any());
 	}
 
 	@Test

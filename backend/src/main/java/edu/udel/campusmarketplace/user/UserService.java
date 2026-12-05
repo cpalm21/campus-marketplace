@@ -9,7 +9,7 @@ import org.springframework.web.server.ResponseStatusException;
 import edu.udel.campusmarketplace.auth.VerifiedUser;
 
 /**
- * Registration logic.
+ * Registration and profile logic.
  */
 @Service
 public class UserService {
@@ -18,9 +18,54 @@ public class UserService {
 	private static final int NAME_MAX = 50;
 
 	private final UserRepository userRepository;
+	private final CurrentUserService users;
 
-	UserService(UserRepository userRepository) {
+	UserService(UserRepository userRepository, CurrentUserService users) {
 		this.userRepository = userRepository;
+		this.users = users;
+	}
+
+	/**
+	 * Returns the signed-in caller's stored profile.
+	 *
+	 * Resolved through {@link CurrentUserService} rather than by UID alone, so
+	 * an identity that has not registered, whose token email no longer matches
+	 * its profile, or whose university has been revoked is refused here in the
+	 * same way it would be refused by listings and messaging.
+	 *
+	 * Reading does not require a verified email. Registration runs before the
+	 * verification link is opened, so a new account must still be able to see
+	 * its own profile; only the write below demands verification.
+	 */
+	public UserResponse profile(VerifiedUser identity) {
+		return UserResponse.of(users.require(identity, false));
+	}
+
+	/**
+	 * Replaces the caller's name.
+	 *
+	 * This is the explicit edit path, so it overwrites rather than filling a
+	 * gap, and both names are required. Writing demands a verified email,
+	 * matching how listing and messaging writes are gated.
+	 *
+	 * The row is located by the Firebase UID from the token, never by an id in
+	 * the request, so there is no way to aim this at someone else's profile.
+	 */
+	public UserResponse updateProfile(VerifiedUser identity, UpdateProfileRequest request) {
+		User user = users.require(identity, true);
+
+		if (request == null) {
+			throw badRequest("A first and last name are required.");
+		}
+		String firstName = requiredName(request.firstName(), "first");
+		String lastName = requiredName(request.lastName(), "last");
+
+		// Empty would mean the row vanished between the two statements, which
+		// nothing in the application does; reporting it beats returning a
+		// stale profile that suggests the edit was saved.
+		return UserResponse.of(userRepository.updateName(user.firebaseUid(), firstName, lastName)
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+						"Your profile could not be updated. Try again.")));
 	}
 
 	/**
@@ -117,6 +162,26 @@ public class UserService {
 					"A " + which + " name cannot contain control characters.");
 		}
 		return cleaned;
+	}
+
+	/**
+	 * Cleans one half of a name that the caller must supply.
+	 *
+	 * Same length and character rules as {@link #name}, but blank is an error
+	 * instead of meaning "absent". A profile edit that left a field empty is a
+	 * mistake worth reporting, whereas registration has to tolerate a missing
+	 * name because login sends none.
+	 */
+	private static String requiredName(String value, String which) {
+		String cleaned = name(value, which);
+		if (cleaned == null) {
+			throw badRequest("A " + which + " name is required.");
+		}
+		return cleaned;
+	}
+
+	private static ResponseStatusException badRequest(String message) {
+		return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
 	}
 
 	/** The part after the last '@', or "" when there is no '@'. */
