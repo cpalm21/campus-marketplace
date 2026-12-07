@@ -3,13 +3,30 @@
 import "@testing-library/jest-dom/vitest"
 import { cleanup, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { MemoryRouter } from "react-router"
 import type { User } from "firebase/auth"
 import LandingPage from "./landingpage"
 import { MarketplaceLayout } from "./marketplaceComponents"
 import AccountSettingsPage from "./AccountSettingsPage"
 import { AuthContext } from "./authContext"
+
+// The settings page reads the profile from our backend on mount. Stubbed so
+// these tests need no server and no Firebase token.
+vi.mock("./profileService", () => ({
+  loadProfile: vi.fn(async () => ({
+    firebaseUid: "uid-1",
+    email: "student@udel.edu",
+    firstName: "Alex",
+    lastName: "Morgan",
+  })),
+  saveProfileName: vi.fn(async (firstName: string, lastName: string) => ({
+    firebaseUid: "uid-1",
+    email: "student@udel.edu",
+    firstName,
+    lastName,
+  })),
+}))
 
 afterEach(cleanup)
 
@@ -126,11 +143,13 @@ describe("LandingPage", () => {
     )
   })
 
-  it("shows account settings for the signed-in user", () => {
+  // The name comes from our backend, not from Firebase's displayName, which
+  // is never written. The service is stubbed so the page under test does not
+  // need a server.
+  it("shows the stored name from the backend profile", async () => {
     const user = {
       email: "student@udel.edu",
       emailVerified: true,
-      displayName: "Student",
     } as unknown as User
 
     render(
@@ -151,7 +170,10 @@ describe("LandingPage", () => {
     expect(
       screen.getByRole("heading", { name: "Account settings" }),
     ).toBeInTheDocument()
-    expect(screen.getByDisplayValue("Student")).toBeInTheDocument()
     expect(screen.getByDisplayValue("student@udel.edu")).toBeInTheDocument()
+
+    // Loaded after the effect resolves, so both halves arrive separately.
+    expect(await screen.findByDisplayValue("Alex")).toBeInTheDocument()
+    expect(screen.getByDisplayValue("Morgan")).toBeInTheDocument()
   })
 })

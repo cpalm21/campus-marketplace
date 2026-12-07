@@ -112,7 +112,7 @@ public class UserRepository {
 	 * Only a row with neither name set is touched, so a stored name is never
 	 * replaced. That makes this safe to call on every registration: the first
 	 * name given wins, and a later sign-in cannot rename the account. Renaming
-	 * belongs to a profile-editing endpoint that does not exist yet.
+	 * is {@link #updateName}'s job, reached only by an explicit profile edit.
 	 *
 	 * @return the updated user, or empty when the row already had a name
 	 */
@@ -123,6 +123,27 @@ public class UserRepository {
 				WHERE firebase_uid = ?
 				  AND first_name IS NULL
 				  AND last_name IS NULL
+				RETURNING
+				""" + COLUMNS;
+
+		return jdbcTemplate.query(sql, ROW_MAPPER, firstName, lastName, firebaseUid).stream().findFirst();
+	}
+
+	/**
+	 * Replaces the name on a profile, and returns the updated row.
+	 *
+	 * Unconditional, unlike {@link #fillMissingName}: this is the explicit edit
+	 * path, so an existing name is meant to be overwritten. The caller has
+	 * already been resolved from a verified token, so the only row this can
+	 * reach is their own.
+	 *
+	 * @return the updated user, or empty when no profile has that Firebase UID
+	 */
+	public Optional<User> updateName(String firebaseUid, String firstName, String lastName) {
+		String sql = """
+				UPDATE users
+				SET first_name = ?, last_name = ?
+				WHERE firebase_uid = ?
 				RETURNING
 				""" + COLUMNS;
 
